@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 use App\Models\Task;
+use Illuminate\Support\Facades\Auth;
 
 class TaskController extends Controller
 {
@@ -11,14 +12,35 @@ class TaskController extends Controller
     {
         $search = $request->search;
 
-        $tasks = Task::when($search, function ($query, $search) {
-            return $query->where('title', 'like', "%{$search}%")
-                         ->orWhere('description', 'like', "%{$search}%");
-        })->latest()->get();
+        $status = $request->status;
 
-        $totalTasks = Task::count();
-        $completedTasks = Task::where('status', 'completed')->count();
-        $pendingTasks = Task::where('status', 'pending')->count();
+        $tasks = Task::where('user_id', Auth::id())
+
+            ->when($search, function ($query) use ($search) {
+
+                return $query->where('title', 'like', "%{$search}%");
+
+            })
+
+            ->when($status, function ($query) use ($status) {
+
+                return $query->where('status', $status);
+
+            })
+
+            ->latest()
+
+            ->get();
+
+        $totalTasks = Task::where('user_id', Auth::id())->count();
+
+        $completedTasks = Task::where('user_id', Auth::id())
+            ->where('status', 'completed')
+            ->count();
+
+        $pendingTasks = Task::where('user_id', Auth::id())
+            ->where('status', 'pending')
+            ->count();
 
         return view('tasks.index', compact(
             'tasks',
@@ -36,41 +58,100 @@ class TaskController extends Controller
     public function store(Request $request)
     {
         $request->validate([
-            'title' => 'required|max:255',
+
+            'title' => 'required',
+
             'description' => 'required',
-            'status' => 'required'
+
+            'status' => 'required',
+
+            'priority' => 'required',
+
+            'due_date' => 'required',
+
+            'due_time' => 'required',
+
         ]);
 
-        Task::create($request->all());
+        Task::create([
 
-        return redirect()->route('tasks.index')
+            'user_id' => Auth::id(),
+
+            'title' => $request->title,
+
+            'description' => $request->description,
+
+            'status' => $request->status,
+
+            'priority' => $request->priority,
+
+            'due_date' => $request->due_date,
+
+            'due_time' => $request->due_time,
+
+        ]);
+
+        return redirect()
+            ->route('tasks.index')
             ->with('success', 'Task created successfully!');
     }
 
     public function edit(Task $task)
     {
+        abort_if($task->user_id !== Auth::id(), 403);
+
         return view('tasks.edit', compact('task'));
     }
 
     public function update(Request $request, Task $task)
     {
+        abort_if($task->user_id !== Auth::id(), 403);
+
         $request->validate([
-            'title' => 'required|max:255',
+
+            'title' => 'required',
+
             'description' => 'required',
-            'status' => 'required'
+
+            'status' => 'required',
+
+            'priority' => 'required',
+
+            'due_date' => 'required',
+
+            'due_time' => 'required',
+
         ]);
 
-        $task->update($request->all());
+        $task->update([
 
-        return redirect()->route('tasks.index')
+            'title' => $request->title,
+
+            'description' => $request->description,
+
+            'status' => $request->status,
+
+            'priority' => $request->priority,
+
+            'due_date' => $request->due_date,
+
+            'due_time' => $request->due_time,
+
+        ]);
+
+        return redirect()
+            ->route('tasks.index')
             ->with('success', 'Task updated successfully!');
     }
 
     public function destroy(Task $task)
     {
+        abort_if($task->user_id !== Auth::id(), 403);
+
         $task->delete();
 
-        return redirect()->route('tasks.index')
+        return redirect()
+            ->route('tasks.index')
             ->with('success', 'Task deleted successfully!');
     }
 }
